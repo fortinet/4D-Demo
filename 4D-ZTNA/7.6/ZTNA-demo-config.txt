@@ -1,0 +1,569 @@
+ZTNA demonstration configuration (4-D)
+Based on FortiOS 7.6.x with FortiClient EMS 7.4.x and FortiClient 7.4.x.
+Configurations may work on other releases; test before deploying.
+If you add ZTNA virtual hosts (for example, for agentless access), note that
+from FortiOS 7.6.1 their client-certificate settings override those of the
+ZTNA server.
+
+The sample output in this file comes from a lab running FortiOS 7.6.9 and
+FortiClient EMS 7.4.9. Identifiers are replaced with placeholders such as
+<EMS serial>, long lines are wrapped, and shortened output is marked. The lab
+differs from this demo as follows:
+- FortiClient EMS is at 10.1.2.7 instead of 10.88.0.1.
+- The endpoint's addresses are 10.1.2.6 and 172.23.174.153.
+- The only web server is the EMS web page at 10.1.2.7:443.
+- The SSH server is at 10.1.2.7 instead of 10.88.0.2.
+- The user is a local user, ztna-demo, in LDAP-Remote-Allowed-Group instead of
+  an LDAP user.
+- FortiAD-Info is assigned to endpoints connected to EMS, not to domain
+  endpoints.
+
+===============================================
+1. Configuring FortiClient EMS Fabric connector
+===============================================
+If the EMS server certificate is not signed by a public CA, first import the
+CA certificate on the FortiGate:
+1. Go to System > Certificates.
+2. Click Create/Import > CA Certificate and import the certificate.
+   It appears under Remote CA Certificate as CA_Cert_1.
+Skip these steps if Fortinet issued the EMS certificate, as with the FortiCare
+certificate that a licensed EMS receives. The FortiGate already has the Fortinet
+CA certificates and rejects the import as a duplicate.
+
+In FortiOS 7.6, each EMS connector is selected by its EMS ID (1-7) and stays
+disabled until status is enabled:
+
+config endpoint-control fctems
+    edit 1
+        set status enable
+        set name "EMS-Server"
+        set server "10.88.0.1"
+    next
+end
+
+This example sets only what the FortiOS 7.6 basic ZTNA example sets. Add
+"set https-port <port>" only if EMS does not use the default port 443.
+
+The 7.0 version of this sample also set capabilities to a fixed list
+(fabric-auth silent-approval websocket websocket-malware push-ca-certs).
+That list predates newer options such as ztna-server-info and used-tags, so
+this example does not set it. After the connector connects, check the
+capabilities line with:
+# show full-configuration endpoint-control fctems
+
+After the connector is saved:
+1. Verify the EMS server certificate and accept it, either in the GUI prompt
+   or with "execute fctems verify 1".
+2. Log in to FortiClient EMS and authorize the FortiGate when prompted, or go
+   to Fabric & Connectors > Fabric Devices and authorize it there.
+
+The same settings can be configured in the GUI under Security Fabric >
+Fabric Connectors > FortiClient EMS.
+
+Debugs:
+The fctems commands below take the EMS ID (1 in this example), not the
+connector name.
+
+Verify FGT<->EMS connectivity
+# diagnose endpoint fctems test-connectivity <EMS ID>
+
+Verify the FortiClient EMS certificate
+# execute fctems verify <EMS ID>
+
+Dump EMS connectivity info
+# diagnose test application fcnacd 2
+
+Run real-time fcnacd debugs
+# diagnose debug application fcnacd -1
+# diagnose debug enable
+
+Stop debugs when finished
+# diagnose debug disable
+# diagnose debug reset
+
+Debug Output:
+# diagnose endpoint fctems test-connectivity 1
+Connection test was successful.
+
+# execute fctems verify 1
+EMS already verified.
+
+# diagnose test application fcnacd 2
+EMS context status:
+FortiClient EMS number 1:
+    name(id): EMS-Server(1) confirmed: yes
+    is global: true
+    interface vdom: root
+    fetched-serial-number: <EMS serial>
+    fetched-tenant-id: <tenant ID>
+    user-data:
+        verified capabilities: true
+        verified identity: true
+    interface-selection-method: 0
+    verify-peer-method: 3
+Websocket status: connected, oif: 0
+[output trimmed]
+  Look for: name(id): EMS-Server(1) confirmed: yes
+            fetched-serial-number: FCTEMS...
+            Websocket status: connected
+
+===============================
+2. Verify Tags are synchronized
+===============================
+Security posture tags and their rules are configured on FortiClient EMS under
+Security Posture Tags > Tags. Create the two tags this demo uses in section 6:
+- Malicious-File-Detected: used to deny access
+- FortiAD-Info: used to allow access to domain endpoints
+EMS 7.4.9 rejects periods in tag names, so the 7.0 tag FortiAD.Info is
+FortiAD-Info here.
+
+To show the tags on FortiClient, go to Endpoint Profiles > System Settings,
+edit the Default profile, select Advanced settings, and under UI enable
+Show Security Posture Tag on FortiClient GUI.
+
+After the tags are synchronized to the FortiGate, view them in the GUI under
+Policy & Objects > ZTNA > Security Posture Tag, or in the CLI:
+# diagnose firewall dynamic list
+
+By default, EMS shares an endpoint's addresses only with the FortiGate that is
+the endpoint's gateway. If the tags show no addresses, go to Fabric &
+Connectors > Fabric Devices on EMS, edit the FortiGate, and set FortiClient
+Endpoint Sharing to Share all FortiClients.
+
+Empty address lists do not stop web access through the ZTNA server. When an
+endpoint connects, the FortiGate gets that endpoint's tags from EMS.
+
+In FortiOS 7.6, synchronized tags are named by EMS connector and tag type,
+for example:
+- EMS1_ZTNA_<tag>   Zero Trust tags, such as EMS1_ZTNA_FortiAD-Info
+- EMS1_CLASS_<tag>  classification tags, such as EMS1_CLASS_Low
+
+Debug Output:
+This output was captured with Share all FortiClients set.
+# diagnose firewall dynamic list
+CMDB name: EMS1_ZTNA_all_registered_clients
+TAG name: all_registered_clients
+EMS1_ZTNA_all_registered_clients: ID(70)
+        ADDR(10.1.2.6)
+Total IP dynamic range blocks: 0.
+Total IP dynamic addresses: 1
+
+CMDB name: EMS1_ZTNA_Malicious-File-Detected
+TAG name: Malicious-File-Detected
+EMS1_ZTNA_Malicious-File-Detected: ID(205)
+Total IP dynamic range blocks: 0.
+Total IP dynamic addresses: 0
+
+CMDB name: EMS1_ZTNA_FortiAD-Info
+TAG name: FortiAD-Info
+EMS1_ZTNA_FortiAD-Info: ID(158)
+        ADDR(10.1.2.6)
+Total IP dynamic range blocks: 0.
+Total IP dynamic addresses: 1
+[output trimmed]
+  Look for: EMS1_ZTNA_Malicious-File-Detected (no addresses until an
+            endpoint is tagged)
+            EMS1_ZTNA_FortiAD-Info with the registered endpoint addresses
+
+=========================================================================
+3. Configure a ZTNA Server to map to web servers using HTTPS access proxy
+=========================================================================
+In FortiOS 7.6, client-cert is set on the access proxy VIP. When enabled, the
+FortiGate requests the device certificate that EMS issued to the endpoint.
+
+config firewall vip
+    edit "ZTNA-webserver"
+        set type access-proxy
+        set extip 10.0.3.10
+        set extintf "port3"
+        set server-type https
+        set extport 9443
+        set ssl-certificate "ztna-wildcard"
+        set client-cert enable
+    next
+end
+config firewall access-proxy
+    edit "ZTNA-webserver"
+        set vip "ZTNA-webserver"
+        set log-blocked-traffic enable
+        config api-gateway
+            edit 1
+                config realservers
+                    edit 1
+                        set ip 10.88.0.3
+                        set port 9443
+                    next
+                    edit 2
+                        set ip 10.88.0.4
+                        set port 9443
+                    next
+                end
+                set ldb-method round-robin
+            next
+        end
+    next
+end
+
+The certificate "ztna-wildcard" must already exist on the FortiGate.
+
+From FortiOS 7.6.4, the FortiGate also verifies each web server's certificate
+by default (verify-cert). If the web servers' certificates are not signed by a
+public CA, import the CA certificate that signed them, and any intermediate CA
+certificates, as described in section 1. Otherwise, users see a ZTNA connection
+error with a code from 026 to 031 instead of the page. These failures are
+logged under subtype forward, not ztna. This demo addresses the web servers by
+IP, so the FortiGate checks the signing CA but not the server name.
+
+===============================================================
+4. Configure a ZTNA TCP forwarding access proxy for RDP and SSH
+===============================================================
+config firewall vip
+    edit "ZTNA-tcp-server"
+        set type access-proxy
+        set extip 10.0.3.11
+        set extintf "port3"
+        set server-type https
+        set extport 9443
+        set ssl-certificate "ztna-wildcard"
+        set client-cert enable
+    next
+end
+config firewall address
+    edit "EMS"
+        set color 21
+        set subnet 10.88.0.1 255.255.255.255
+    next
+    edit "FAZ"
+        set color 30
+        set subnet 10.88.0.2 255.255.255.255
+    next
+end
+config firewall access-proxy
+    edit "ZTNA-tcp-server"
+        set vip "ZTNA-tcp-server"
+        set log-blocked-traffic enable
+        config api-gateway
+            edit 1
+                set url-map "/tcp"
+                set service tcp-forwarding
+                config realservers
+                    edit 1
+                        set address "EMS"
+                        set mappedport 3389
+                    next
+                    edit 2
+                        set address "FAZ"
+                        set mappedport 22
+                    next
+                end
+            next
+        end
+    next
+end
+
+=========================================================================
+5. Configure the Authentication Scheme and Policy for user authentication
+=========================================================================
+Pre-configured LDAP and User group settings. This example uses LDAPS; replace
+<CA certificate> with the CA certificate that signed the LDAP server's
+certificate.
+
+By default, the FortiGate also checks the LDAP server's address against its
+certificate (server-identity-check). Set server to a name or IP address that
+is listed in the certificate, or the connection fails.
+
+config user ldap
+    edit "LDAP-fortiad"
+        set server "10.88.0.1"
+        set cnid "sAMAccountName"
+        set dn "dc=fortiad,dc=info"
+        set type regular
+        set username "fortiad\\Administrator"
+        set password <password>
+        set secure ldaps
+        set ca-cert "<CA certificate>"
+        set port 636
+    next
+end
+config user group
+    edit "LDAP-Remote-Allowed-Group"
+        set member "LDAP-fortiad"
+        config match
+            edit 1
+                set server-name "LDAP-fortiad"
+                set group-name "CN=Remote-Allowed,CN=Users,DC=fortiad,DC=info"
+            next
+        end
+    next
+end
+
+By default, unauthenticated traffic can fall through to the next matching
+policy. To require authentication regardless of other matching policies:
+
+config user setting
+    set auth-on-demand always
+end
+
+This can affect passive methods such as RSSO and FSSO, because the FortiGate
+no longer falls back to those policies.
+
+Authentication scheme and rule settings:
+config authentication scheme
+    edit "ZTNA-Auth-scheme"
+        set method basic
+        set user-database "LDAP-fortiad"
+    next
+end
+config authentication rule
+    edit "ZTNA-Auth-rule"
+        set srcintf "port3"
+        set srcaddr "all"
+        set active-auth-method "ZTNA-Auth-scheme"
+    next
+end
+
+Basic authentication keeps the demo simple. For production, consider SAML
+with FortiAuthenticator or Microsoft Entra ID.
+
+============================================
+6. Configure ZTNA policies to control access
+============================================
+This demo uses simple ZTNA policies, which are firewall policies of type ZTNA.
+The deny policy must be above the allow policy. "edit 0" creates each policy
+with the next free ID, in order. The authentication scheme and rule from
+section 5 are still required.
+
+In the GUI:
+1. Go to Policy & Objects > Firewall Policy and click Create New.
+2. Set Type to ZTNA.
+3. Set the name, Incoming Interface, Source (including the user group),
+   security posture tag, ZTNA Server and Action to the values in the CLI below.
+
+A simple ZTNA policy has no separate Destination field. In the CLI, the ZTNA
+server is the policy's dstaddr. The real servers are defined in the access
+proxy (sections 3 and 4), not in the policy.
+
+config firewall policy
+    edit 0
+        set name "ZTNA-Deny-Malicious"
+        set srcintf "port3"
+        set dstintf "any"
+        set srcaddr "all"
+        set dstaddr "ZTNA-webserver" "ZTNA-tcp-server"
+        set ztna-ems-tag "EMS1_ZTNA_Malicious-File-Detected"
+        set action deny
+        set schedule "always"
+        set logtraffic all
+        set groups "LDAP-Remote-Allowed-Group"
+    next
+    edit 0
+        set name "ZTNA-Allow-Access"
+        set srcintf "port3"
+        set dstintf "any"
+        set srcaddr "all"
+        set dstaddr "ZTNA-webserver" "ZTNA-tcp-server"
+        set ztna-ems-tag "EMS1_ZTNA_FortiAD-Info"
+        set action accept
+        set schedule "always"
+        set logtraffic all
+        set groups "LDAP-Remote-Allowed-Group"
+        set utm-status enable
+        set ssl-ssh-profile "certificate-inspection"
+        set av-profile "default"
+        set nat enable
+    next
+end
+
+With NAT enabled, the FortiGate connects to the real servers from its own
+address. With NAT disabled, it uses the client's address, so the page stays
+blank after sign-in unless the real servers route replies through the
+FortiGate.
+
+Full ZTNA policies
+A simple ZTNA policy cannot control access based on the destination interface
+or the real server's address. If you need either, use full ZTNA policies
+(proxy policies) instead. For configuration steps, see Full versus simple ZTNA
+policies in the FortiOS 7.6 Administration Guide:
+https://docs.fortinet.com/document/fortigate/7.6.6/administration-guide/972568/full-versus-simple-ztna-policies
+
+====================================================================
+7. Configure ZTNA destinations on FortiClient EMS for TCP forwarding
+====================================================================
+EMS 7.4.1 and later retrieves the TCP forwarding services configured on the
+FortiGate in section 4 and adds them to the ZTNA Applications Catalog. EMS
+retrieves them through the Fabric connector from section 1, so the FortiGate
+must be authorized on EMS first.
+
+1. On FortiClient EMS, go to Endpoint Profiles > ZTNA Destinations and edit
+   the Default profile.
+2. Under Rules, click Add.
+3. Select the RDP (10.88.0.1:3389) and SSH (10.88.0.2:22) applications learned
+   from the FortiGate. If they are not listed, click Create and add them as
+   private applications that use gateway 10.0.3.11:9443.
+4. Click Finish, then Save.
+5. Make sure the endpoint policy for the demo endpoints uses this profile.
+6. On the endpoint, open FortiClient > ZTNA Destination and confirm that both
+   destinations appear.
+
+RDP and SSH encrypt their own traffic, so the demo leaves ZTNA encryption off.
+Enable it for protocols that do not, such as SMB.
+
+==================================
+8. Connecting to ZTNA access proxy
+==================================
+To test access from a registered endpoint:
+- Web servers: browse to https://10.0.3.10:9443 (or the FQDN that resolves to
+  it), select the client certificate issued by EMS, and log in with an LDAP
+  user in the Remote-Allowed group.
+- RDP: connect to 10.88.0.1. FortiClient intercepts the connection and
+  forwards it through 10.0.3.11:9443.
+- SSH: connect to 10.88.0.2:22. FortiClient forwards it the same way.
+
+To verify endpoint connectivity:
+# diagnose endpoint ec-shm list <client IP>
+Record #0:
+    IP Address = 172.23.174.153
+    EMS serial number: <EMS serial>
+    EMS tenant id: <tenant ID>
+    Client cert SN: <client cert SN>
+    Online status: online
+    Registration status: registered
+    On-net status: off-net
+    Host Name: WinDev2407Eval
+    OS Type: WIN64
+    Last Login User: User
+    Subscribed only: true
+    Share-all: disabled
+[output trimmed]
+  Look for: Registration status: registered
+            Online status: online
+            EMS serial number and Client cert SN for the endpoint
+
+To view the tags the FortiGate holds for the endpoint:
+# diagnose test application fcnacd 7
+#ID:0
+UID:     <UID>
+EMS:     <EMS serial> <tenant ID>
+State:   sysinfo:1, tag:1, tagsz:1, out-of-sync:0, ref:1
+Owner:
+Cert SN: <client cert SN>
+online:  Yes
+Sub TS:  1797606260
+Route IP:10.1.2.6, vdom:(-1)
+Route IP:172.23.174.153, vdom:(-1)
+idx:0, ttdl:1   name:all_registered_clients
+idx:1, ttdl:1   name:FortiAD-Info
+  Look for: the endpoint UID, online:  Yes, and the FortiAD-Info tag
+
+To view the device record the access proxy uses, enter the UID, EMS serial
+number and tenant ID from the previous output, in quotation marks:
+# diagnose wad dev query-by uid "<UID>" "<EMS serial>" "<tenant ID>"
+Attr of type=5, length=40, value(ascii)=<client cert SN>
+Attr of type=3, length=76,
+value(ascii)=ZTNA_all_registered_clients_<EMS serial><tenant ID>
+Attr of type=3, length=66,
+value(ascii)=ZTNA_FortiAD-Info_<EMS serial><tenant ID>
+[output trimmed]
+  Look for: the client certificate serial number and the FortiAD-Info tag
+
+To view ZTNA traffic logs:
+# execute log filter category 0
+# execute log filter field subtype ztna
+# execute log display
+HTTPS access to a web server:
+date=2026-12-18 time=10:33:56 eventtime=1797608036328322446 tz="-0500"
+logid="0005000024" type="traffic" subtype="ztna" level="notice" vd="root"
+srcip=172.23.174.153 srcport=51263 srcintf="port3" srcintfrole="undefined"
+dstcountry="Reserved" srccountry="Reserved" dstip=10.1.2.7 dstport=443
+dstintf="port1" dstintfrole="wan" sessionid=1336 service="HTTPS"
+proxyapptype="ztna-proxy" proto=6 action="accept" policyid=2 policytype="policy"
+poluuid="1e492ea8-faf6-51f1-6710-ef128cf15524" policyname="ZTNA-Allow-Access"
+appcat="unscanned" duration=4 user="ztna-demo" group="LDAP-Remote-Allowed-Group"
+gatewayid=1 realserverid=1 vip="ZTNA-webserver" vipincomingip=10.0.3.10
+accessproxy="ZTNA-webserver" clientdeviceid="<UID>"
+clientdevicemanageable="manageable" clientdeviceems="<EMS serial>"
+clientdevicetags="FortiAD-Info/all_registered_clients" clientcert="yes"
+emsconnection="online" wanin=1508520 rcvdbyte=1508520 wanout=10469 lanin=5425
+sentbyte=5425 lanout=1589668 fctuid="<UID>"
+  Look for: action="accept" policyname="ZTNA-Allow-Access"
+            accessproxy="ZTNA-webserver" user="<user>"
+            group="LDAP-Remote-Allowed-Group"
+New connections can also be logged with action="pending", no user, and the
+first ZTNA policy, ZTNA-Deny-Malicious. These entries are not denied traffic.
+
+To view authenticated users:
+# diagnose wad user list
+ID: 3, VDOM: root, IPv4: 172.23.174.153
+  user name   : ztna-demo
+  worker      : 0
+  duration    : 16
+  auth_type   : IP
+  auth_method : Basic
+  pol_id      : 2
+  g_id        : 2
+  user_based  : 0
+  expire      : 588
+  LAN:
+    bytes_in=5585 bytes_out=1624672
+  WAN:
+    bytes_in=1508489 bytes_out=10642
+
+# diagnose firewall auth list
+172.23.174.153, ztna-demo
+    type: fw, id: 0, duration: 15, idled: 15
+    expire: 285, allow-idle: 300
+    packets: in 0 out 0, bytes: in 0 out 0
+    user_id: 16777218
+    group_id: 2
+    group_name: LDAP-Remote-Allowed-Group
+----- 1 listed, 0 filtered ------
+  Look for: the user, the LDAP-Remote-Allowed-Group group, and the policy ID
+            of ZTNA-Allow-Access
+The "diagnose firewall auth list" entry can expire while the user is still
+signed in. If the list is empty, check "diagnose wad user list".
+
+RDP connection:
+# execute log display
+  Look for: action="accept" dstip=10.88.0.1 dstport=3389
+            accessproxy="ZTNA-tcp-server"
+
+SSH connection:
+# execute log display
+date=2026-12-18 time=10:34:21 eventtime=1797608061701644220 tz="-0500"
+logid="0005000024" type="traffic" subtype="ztna" level="notice" vd="root"
+srcip=172.23.174.153 srcport=55059 srcintf="port3" srcintfrole="undefined"
+dstcountry="Reserved" srccountry="Reserved" dstip=10.1.2.7 dstport=22
+dstintf="port1" dstintfrole="wan" sessionid=1344 service="SSH"
+proxyapptype="ztna-proxy" proto=6 action="accept" policyid=2 policytype="policy"
+poluuid="1e492ea8-faf6-51f1-6710-ef128cf15524" policyname="ZTNA-Allow-Access"
+appcat="unscanned" duration=13 user="ztna-demo"
+group="LDAP-Remote-Allowed-Group" gatewayid=1 vip="ZTNA-tcp-server"
+vipincomingip=10.0.3.11 accessproxy="ZTNA-tcp-server" clientdeviceid="<UID>"
+clientdevicemanageable="manageable" clientdeviceems="<EMS serial>"
+clientdevicetags="FortiAD-Info/all_registered_clients" clientcert="yes"
+emsconnection="online" wanin=1591 rcvdbyte=1591 wanout=1721 lanin=3796
+sentbyte=3796 lanout=3429 fctuid="<UID>"
+  Look for: action="accept" dstip=10.88.0.2 (10.1.2.7 in the lab) dstport=22
+            accessproxy="ZTNA-tcp-server"
+
+Denied traffic due to security posture tag:
+Tag the endpoint with Malicious-File-Detected, then retry the web servers.
+# execute log display
+date=2026-12-18 time=10:38:02 eventtime=1797608281681060328 tz="-0500"
+logid="0005000024" type="traffic" subtype="ztna" level="notice" vd="root"
+srcip=172.23.174.153 srcport=63065 srcintf="port3" srcintfrole="undefined"
+dstcountry="Reserved" srccountry="Reserved" dstip=10.0.3.10 dstport=9443
+dstintf="root" dstintfrole="undefined" sessionid=1505 service="tcp/9443"
+proxyapptype="ztna-proxy" proto=6 action="deny" policyid=1 policytype="policy"
+poluuid="1a407a64-faf6-51f1-40b4-971e1e76182e" policyname="ZTNA-Deny-Malicious"
+appcat="unscanned" duration=0 user="ztna-demo" group="LDAP-Remote-Allowed-Group"
+vip="ZTNA-webserver" vipincomingip=10.0.3.10 accessproxy="ZTNA-webserver"
+clientdeviceid="<UID>" clientdevicemanageable="manageable"
+clientdeviceems="<EMS serial>"
+clientdevicetags="Malicious-File-Detected/FortiAD-Info/all_registered_clients"
+clientcert="yes" emsconnection="online" msg="Traffic denied because proxy-policy
+action is deny. Matched tag: EMS1_ZTNA_Malicious-File-Detected" wanin=0
+rcvdbyte=0 wanout=0 lanin=3801 sentbyte=3801 lanout=2143 fctuid="<UID>"
+crscore=30 craction=131072 crlevel="high"
+  Look for: action="deny" policyname="ZTNA-Deny-Malicious"
+            and the Malicious-File-Detected tag in clientdevicetags

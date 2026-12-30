@@ -4,6 +4,14 @@ This directory contains configuration to enable SD-WAN for two Hubs and two spok
 
 In addition to the configuration files, there are topology diagrams provided in .png format, and .drawio format should you wish to edit or build upon the given topology.
 
+# FortiOS version requirements
+
+The IPsec tunnels in these configurations use Post-Quantum Cryptography (PQC) key exchange with ML-KEM-768 (`set addke1 ml-kem-768`).
+
+- FortiOS 7.6.1 or later and IKEv2 are required on both the hubs and the branches.
+- Some 7.6 builds only accept the numeric ID for this setting. If `ml-kem-768` is rejected, use `set addke1 36` instead. Run `set addke1 ?` to list the values your build supports.
+- The PQC settings must match on both ends of each tunnel, so update the hubs and branches together.
+
 # Topology
 
 ### Underlay

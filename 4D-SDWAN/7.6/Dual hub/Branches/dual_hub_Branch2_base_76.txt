@@ -256,7 +256,10 @@ config vpn ipsec phase1-interface
         set peertype any
         set net-device enable
         set exchange-ip-addr4 172.16.0.2
-        set proposal aes256-sha256
+        set proposal aes256-sha384
+        set dhgrp 21
+        set addke1 ml-kem-768
+        set childless-ike enable
         set add-route disable
         set localid "Br2_HUB1_VPN1"
         set idle-timeout enable
@@ -275,7 +278,10 @@ config vpn ipsec phase1-interface
         set peertype any
         set net-device enable
         set exchange-ip-addr4 172.16.0.2
-        set proposal aes256-sha256
+        set proposal aes256-sha384
+        set dhgrp 21
+        set addke1 ml-kem-768
+        set childless-ike enable
         set add-route disable
         set localid "Br2_HUB1_VPN2"
         set idle-timeout enable
@@ -294,7 +300,10 @@ config vpn ipsec phase1-interface
         set peertype any
         set net-device enable
         set exchange-ip-addr4 172.16.0.2
-        set proposal aes256-sha256
+        set proposal aes256-sha384
+        set dhgrp 21
+        set addke1 ml-kem-768
+        set childless-ike enable
         set add-route disable
         set localid "Br2_HUB2_VPN1"
         set idle-timeout enable
@@ -313,7 +322,10 @@ config vpn ipsec phase1-interface
         set peertype any
         set net-device enable
         set exchange-ip-addr4 172.16.0.2
-        set proposal aes256-sha256
+        set proposal aes256-sha384
+        set dhgrp 21
+        set addke1 ml-kem-768
+        set childless-ike enable
         set add-route disable
         set localid "Br2_HUB2_VPN2"
         set idle-timeout enable
@@ -330,22 +342,30 @@ end
 config vpn ipsec phase2-interface
     edit "HUB1-VPN1"
         set phase1name "HUB1-VPN1"
-        set proposal aes256-sha256
+        set proposal aes256-sha384
+        set dhgrp 21
+        set addke1 ml-kem-768
         set auto-negotiate enable
     next
     edit "HUB1-VPN2"
         set phase1name "HUB1-VPN2"
-        set proposal aes256-sha256
+        set proposal aes256-sha384
+        set dhgrp 21
+        set addke1 ml-kem-768
         set auto-negotiate enable
     next
     edit "HUB2-VPN1"
         set phase1name "HUB2-VPN1"
-        set proposal aes256-sha256
+        set proposal aes256-sha384
+        set dhgrp 21
+        set addke1 ml-kem-768
         set auto-negotiate enable
     next
     edit "HUB2-VPN2"
         set phase1name "HUB2-VPN2"
-        set proposal aes256-sha256
+        set proposal aes256-sha384
+        set dhgrp 21
+        set addke1 ml-kem-768
         set auto-negotiate enable
     next
 end

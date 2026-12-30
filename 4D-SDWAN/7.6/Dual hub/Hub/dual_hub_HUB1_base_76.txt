@@ -98,7 +98,10 @@ config vpn ipsec phase1-interface
         set peertype any
         set net-device disable
         set exchange-ip-addr4 172.16.255.252
-        set proposal aes256-sha256
+        set proposal aes256-sha384
+        set dhgrp 21
+        set addke1 ml-kem-768
+        set childless-ike enable
         set add-route disable
         set dpd on-demand
         set auto-discovery-sender enable
@@ -116,7 +119,10 @@ config vpn ipsec phase1-interface
         set peertype any
         set net-device disable
         set exchange-ip-addr4 172.16.255.252
-        set proposal aes256-sha256
+        set proposal aes256-sha384
+        set dhgrp 21
+        set addke1 ml-kem-768
+        set childless-ike enable
         set add-route disable
         set dpd on-demand
         set auto-discovery-sender enable
@@ -131,11 +137,15 @@ end
 config vpn ipsec phase2-interface
     edit "VPN1"
         set phase1name "VPN1"
-        set proposal aes256-sha256
+        set proposal aes256-sha384
+        set dhgrp 21
+        set addke1 ml-kem-768
     next
     edit "VPN2"
         set phase1name "VPN2"
-        set proposal aes256-sha256
+        set proposal aes256-sha384
+        set dhgrp 21
+        set addke1 ml-kem-768
     next
 end
 config firewall policy
